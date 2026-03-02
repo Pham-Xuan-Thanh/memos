@@ -172,7 +172,7 @@ func (s *APIV1Service) ListMemos(ctx context.Context, request *v1pb.ListMemosReq
 			return nil, status.Errorf(codes.InvalidArgument, "invalid filter: %v", err)
 		}
 		memoFind.Filters = append(memoFind.Filters, request.Filter)
-	}
+	
 
 	currentUser, err := s.fetchCurrentUser(ctx)
 	if err != nil {
