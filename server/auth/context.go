@@ -45,6 +45,34 @@ func GetAccessToken(ctx context.Context) string {
 	return ""
 }
 
+// GetCurrentUserClaims retrieves normalized authenticated user claims from the context.
+// Returns nil if the request is unauthenticated.
+func GetCurrentUserClaims(ctx context.Context) *UserClaims {
+	if v, ok := ctx.Value(UserClaimsContextKey).(*UserClaims); ok {
+		return v
+	}
+	return nil
+}
+
+// GetUserClaims retrieves the user claims from context.
+// Returns nil if not authenticated.
+func GetUserClaims(ctx context.Context) *UserClaims {
+	return GetCurrentUserClaims(ctx)
+}
+
+// NewUserClaimsFromUser creates normalized claims from a fully loaded store user.
+func NewUserClaimsFromUser(user *store.User) *UserClaims {
+	if user == nil {
+		return nil
+	}
+	return &UserClaims{
+		UserID:   user.ID,
+		Username: user.Username,
+		Role:     string(user.Role),
+		Status:   string(user.RowStatus),
+	}
+}
+
 // SetUserInContext sets the authenticated user's information in the context.
 // This is a simpler alternative to AuthorizeAndSetContext for cases where
 // authorization is handled separately (e.g., HTTP middleware).
@@ -54,6 +82,7 @@ func GetAccessToken(ctx context.Context) string {
 //   - accessToken: Set if authenticated via JWT token (empty string otherwise)
 func SetUserInContext(ctx context.Context, user *store.User, accessToken string) context.Context {
 	ctx = context.WithValue(ctx, UserIDContextKey, user.ID)
+	ctx = context.WithValue(ctx, UserClaimsContextKey, NewUserClaimsFromUser(user))
 	if accessToken != "" {
 		ctx = context.WithValue(ctx, AccessTokenContextKey, accessToken)
 	}
@@ -68,16 +97,29 @@ type UserClaims struct {
 	Status   string
 }
 
-// GetUserClaims retrieves the user claims from context.
-// Returns nil if not authenticated via access token.
-func GetUserClaims(ctx context.Context) *UserClaims {
-	if v, ok := ctx.Value(UserClaimsContextKey).(*UserClaims); ok {
-		return v
-	}
-	return nil
-}
-
 // SetUserClaimsInContext sets the user claims in context.
 func SetUserClaimsInContext(ctx context.Context, claims *UserClaims) context.Context {
+	if claims == nil {
+		return ctx
+	}
+	ctx = context.WithValue(ctx, UserIDContextKey, claims.UserID)
 	return context.WithValue(ctx, UserClaimsContextKey, claims)
+}
+
+// SetAuthResultInContext applies an authentication result to the request context.
+// It normalizes authenticated identity so higher layers can use the same lookups
+// regardless of whether the request used JWT or PAT authentication.
+func SetAuthResultInContext(ctx context.Context, result *AuthResult) context.Context {
+	if result == nil {
+		return ctx
+	}
+	if result.Claims != nil {
+		ctx = SetUserClaimsInContext(ctx, result.Claims)
+	} else if result.User != nil {
+		ctx = SetUserInContext(ctx, result.User, result.AccessToken)
+	}
+	if result.AccessToken != "" {
+		ctx = context.WithValue(ctx, AccessTokenContextKey, result.AccessToken)
+	}
+	return ctx
 }
