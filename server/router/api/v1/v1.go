@@ -73,18 +73,9 @@ func (s *APIV1Service) RegisterGateway(ctx context.Context, echoServer *echo.Ech
 				return
 			}
 
-			// Set context based on auth result (may be nil for public endpoints)
-			if result != nil {
-				if result.Claims != nil {
-					// Access Token V2 - stateless, use claims
-					ctx = auth.SetUserClaimsInContext(ctx, result.Claims)
-					ctx = context.WithValue(ctx, auth.UserIDContextKey, result.Claims.UserID)
-				} else if result.User != nil {
-					// PAT - have full user
-					ctx = auth.SetUserInContext(ctx, result.User, result.AccessToken)
-				}
-				r = r.WithContext(ctx)
-			}
+			// Set context based on auth result (may be nil for public endpoints).
+			ctx = auth.SetAuthResultInContext(ctx, result)
+			r = r.WithContext(ctx)
 
 			next(w, r, pathParams)
 		}
